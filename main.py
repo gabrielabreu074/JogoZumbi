@@ -87,9 +87,33 @@ arma_chao = Arma(
 )
 
 taco_chao = Item(tela, mapa, "taco", 100, 80)
-medicamento_chao = Item(tela, mapa, "medicamento", 200, 120)
+itens_mapa = [taco_chao]
+quantidade_medicamentos = 3
+for i in range(quantidade_medicamentos):
+    linha = random.randint(0, len(mapa.mapa) - 1)
+    coluna = random.randint(0, len(mapa.mapa[0]) - 1)
+    x = coluna * mapa.tamanho_tile
+    y = linha * mapa.tamanho_tile
+    posicao_ocupada = False
+    for item in itens_mapa:
+        if item.retangulo.x == x and item.retangulo.y == y:
+            posicao_ocupada = True
+    while mapa.mapa[linha][coluna] != 1 or posicao_ocupada:
+        linha = random.randint(0, len(mapa.mapa) - 1)
+        coluna = random.randint(0, len(mapa.mapa[0]) - 1)
+        x = coluna * mapa.tamanho_tile
+        y = linha * mapa.tamanho_tile
+        posicao_ocupada = False
+        for item in itens_mapa:
+            if item.retangulo.x == x and item.retangulo.y == y:
+                posicao_ocupada = True
+    medicamento = Item(tela, mapa, "medicamento", x, y)
+    itens_mapa.append(medicamento)
 
-itens_mapa = [taco_chao, medicamento_chao]
+
+
+    medicamento = Item(tela,mapa,"medicamento",x,y)
+    itens_mapa.append(medicamento)
 
 largura_mapa = mapa.tamanho_tile * len(mapa.mapa[0])
 altura_mapa = mapa.tamanho_tile * len(mapa.mapa)
@@ -179,7 +203,13 @@ while rodando:
                             not item.coletado
                             and personagem.retangulo.colliderect(item.retangulo)
                         ):
-                            personagem.inventario.adicionar(item.nome)
+                            limite_pilha = 0
+                            if item.nome == "medicamento":
+                                limite_pilha = 5
+                            elif item.nome == "taco":
+                                limite_pilha = 1
+
+                            personagem.inventario.adicionar(item.nome, 1, limite_pilha)
                             item.coletado = True
 
                     if (
@@ -188,7 +218,7 @@ while rodando:
                         and arma_chao.esta_perto(personagem)
                     ):
                         personagem.arma = arma_chao
-                        personagem.inventario.adicionar(arma_chao.nome)
+                        personagem.inventario.adicionar(arma_chao.nome, 1, 1)
                         arma_chao = None
                         hud.slot_selecionado = 0
 
@@ -232,6 +262,7 @@ while rodando:
                 evento.button == 1
                 and tela_atual == "menu"
                 and not saindo
+                and not inventario_aberto
             ):
 
                 if botao_jogar.collidepoint(evento.pos):
@@ -252,6 +283,39 @@ while rodando:
                     canal_vento.fadeout(300)
 
                     saindo = True
+
+            if inventario_aberto and evento.button == 1:
+                slot_clicado = personagem.inventario.obter_slot_mouse(evento.pos)
+                if slot_clicado is not None:
+                    if personagem.inventario.slots[slot_clicado].item is not None:
+                        personagem.inventario.slot_arrastado = slot_clicado
+
+        elif evento.type == pygame.MOUSEBUTTONUP:
+            if inventario_aberto and evento.button == 1 and personagem.inventario.slot_arrastado is not None:
+                slot_destino = personagem.inventario.obter_slot_mouse(evento.pos)
+                if slot_destino is not None:
+                    origem = personagem.inventario.slots[personagem.inventario.slot_arrastado]
+                    destino = personagem.inventario.slots[slot_destino]
+                    if destino.item is None:
+                        destino.item = origem.item
+                        origem.item = None
+                        destino.quantidade = origem.quantidade
+                        origem.quantidade = 0
+                    else:
+                        item_temporario = destino.item
+                        quantidade_temporaria = destino.quantidade
+                        destino.item = origem.item
+                        destino.quantidade = origem.quantidade
+                        origem.item = item_temporario
+                        origem.quantidade = quantidade_temporaria
+                personagem.inventario.slot_arrastado = None
+
+            elif evento.type == pygame.MOUSEMOTION:
+                if personagem.inventario.slot_arrastado is not None:
+                    slot = personagem.inventario.slots[personagem.inventario.slot_arrastado]
+                    nome = slot.item
+                    retangulo = personagem.arma.icone.get_rect(center=evento.pos)
+                    tela.blit(personagem.arma.icone, retangulo)
 
             elif (
                 evento.button == 1
@@ -300,7 +364,6 @@ while rodando:
 
                             projeteis.append(bala)
                             personagem.arma.municao -= 1
-
 
     # Tela do menu
     if tela_atual == "menu":
@@ -405,20 +468,19 @@ while rodando:
             texto_sair.get_rect(center=botao_sair.center)
         )
 
-
     # Tela do jogo
     elif tela_atual == "jogar":
 
         hud.atualizar(eventos)
 
-        if hud.slot_selecionado < len(personagem.inventario.itens):
-            item_selecionado = personagem.inventario.itens[hud.slot_selecionado]
+        if hud.slot_selecionado < len(personagem.inventario.slots):
+            item_selecionado = personagem.inventario.slots[hud.slot_selecionado].item
         else:
             item_selecionado = None
 
         personagem.item_equipado = item_selecionado
 
-        if personagem.vivo and not game_over:
+        if personagem.vivo and not game_over and not inventario_aberto:
             personagem.atualizar()
 
         if personagem.vida <= 0:
@@ -591,13 +653,17 @@ while rodando:
                 tela,
                 personagem.vida,
                 personagem.vida_maxima,
-                personagem.inventario.itens,
+                personagem.inventario.slots,
                 personagem.arma
             )
 
         # Inventário aberto
         if inventario_aberto and personagem.vivo and not game_over:
-            personagem.inventario.desenhar(tela)
+            personagem.inventario.desenhar(tela, personagem.arma)
+            if personagem.inventario.slot_arrastado is not None:
+                pos_mouse = pygame.mouse.get_pos()
+                retangulo_centralizado = personagem.arma.icone.get_rect(center=pos_mouse)
+                tela.blit(personagem.arma.icone, retangulo_centralizado)
 
         # Game Over
         if game_over:
@@ -639,6 +705,4 @@ while rodando:
         rodando = False
 
     pygame.display.update()
-
-
 pygame.quit()

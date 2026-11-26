@@ -73,12 +73,32 @@ class HUD:
 
             tela.blit(numero, (x + 4, self.y_hud + 2))
             if i < len(itens):
-                item = itens[i]
-                if item == "Pistola" and arma is not None:
-                    tela.blit(arma.icone, (x + 8,self.y_hud + 20))
+                slot_inventario = itens[i]
 
-                texto_item = self.fonte.render(item, True, (255,255,255))
-                tela.blit(texto_item, (x + 5, self.y_hud + 25))
+                if slot_inventario.item is not None:
+
+                    nome_item = slot_inventario.item
+                    quantidade = slot_inventario.quantidade
+
+                    if nome_item == "Pistola" and arma is not None:
+                        tela.blit(arma.icone, (x + 8, self.y_hud + 20))
+
+                    else:
+                        texto_item = self.fonte.render(
+                            nome_item,
+                            True,
+                            (255, 255, 255)
+                        )
+                        tela.blit(texto_item, (x + 5, self.y_hud + 25))
+
+                    texto_quantidade = self.fonte.render(
+                        str(quantidade),
+                        True,
+                        (255, 255, 255)
+                    )
+                    tela.blit(texto_quantidade, (x + 35, self.y_hud + 30))
+
+
         x_vida = self.x_hud
         y_vida = self.y_hud - 28
 
@@ -139,8 +159,12 @@ class HUD:
             texto_valor,
             (barra_fundo.right + 10, y_vida)
         )
-        if arma is not None and self.slot_selecionado < len(itens) and itens[self.slot_selecionado] == "Pistola":
-            self.desenhar_painel_arma(tela,arma)
+        if (
+                arma is not None
+                and self.slot_selecionado < len(itens)
+                and itens[self.slot_selecionado].item == "Pistola"
+        ):
+            self.desenhar_painel_arma(tela, arma)
 
     def desenhar_painel_arma(self, tela, arma):
         largura = 224
