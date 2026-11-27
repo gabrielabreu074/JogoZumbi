@@ -1,11 +1,14 @@
 
 import pygame
+from pathlib import Path
+
 
 class HUD:
 
     def __init__(self, largura, altura):
         self.largura = largura
         self.altura = altura
+
         self.total_slots = 9
         self.tamanho_slot = 52
         self.espaco_slot = 5
@@ -23,20 +26,42 @@ class HUD:
         self.fonte_vida = pygame.font.SysFont("comicsans", 20)
         self.fonte_nome_arma = pygame.font.SysFont("Arial", 20, bold=True)
         self.fonte_municao = pygame.font.SysFont("Arial", 18)
+        self.fonte_slot = pygame.font.Font(None, 18)
+
+        caminho_taco = (
+            Path(__file__).resolve().parent.parent
+            / "imagens" / "itens" / "taco_hud.png"
+        )
+
+        self.icone_taco = pygame.image.load(
+            str(caminho_taco)
+        ).convert_alpha()
+
     def atualizar(self, eventos):
         for evento in eventos:
             if evento.type == pygame.KEYDOWN:
                 if pygame.K_1 <= evento.key <= pygame.K_9:
                     self.slot_selecionado = evento.key - pygame.K_1
 
-    def desenhar(self, tela, vida, vida_maxima, itens, arma=None):
+    def desenhar(
+        self,
+        tela,
+        vida,
+        vida_maxima,
+        itens,
+        arma=None,
+        kits_medicos=0,
+        municoes=None,
+        armas_disponiveis=None
+    ):
+        armas_disponiveis = armas_disponiveis or {}
 
         for i in range(self.total_slots):
             x = self.x_hud + i * (
                 self.tamanho_slot + self.espaco_slot
             )
 
-            slot = pygame.Rect(
+            retangulo = pygame.Rect(
                 x,
                 self.y_hud,
                 self.tamanho_slot,
@@ -46,7 +71,7 @@ class HUD:
             pygame.draw.rect(
                 tela,
                 (25, 25, 25),
-                slot,
+                retangulo,
                 border_radius=5
             )
 
@@ -60,7 +85,7 @@ class HUD:
             pygame.draw.rect(
                 tela,
                 cor,
-                slot,
+                retangulo,
                 espessura,
                 border_radius=5
             )
@@ -72,33 +97,55 @@ class HUD:
             )
 
             tela.blit(numero, (x + 4, self.y_hud + 2))
+
             if i < len(itens):
-                slot_inventario = itens[i]
+                slot = itens[i]
 
-                if slot_inventario.item is not None:
+                if slot.item is not None:
+                    dono = armas_disponiveis.get(slot.item)
 
-                    nome_item = slot_inventario.item
-                    quantidade = slot_inventario.quantidade
+                    if dono is not None:
+                        icone = dono.icone
+                        icone_rect = icone.get_rect(
+                            center=(x + 26, self.y_hud + 27)
+                        )
+                        tela.blit(icone, icone_rect)
 
-                    if nome_item == "Pistola" and arma is not None:
-                        tela.blit(arma.icone, (x + 8, self.y_hud + 20))
+                    elif slot.item == "taco":
+                        icone_rect = self.icone_taco.get_rect(
+                            center=(x + 26, self.y_hud + 27)
+                        )
+                        tela.blit(self.icone_taco, icone_rect)
 
                     else:
-                        texto_item = self.fonte.render(
-                            nome_item,
+                        nome_curto = (
+                            slot.item if len(slot.item) <= 6
+                            else slot.item[:5] + "."
+                        )
+
+                        texto_item = self.fonte_slot.render(
+                            nome_curto,
                             True,
                             (255, 255, 255)
                         )
-                        tela.blit(texto_item, (x + 5, self.y_hud + 25))
 
-                    texto_quantidade = self.fonte.render(
-                        str(quantidade),
-                        True,
-                        (255, 255, 255)
-                    )
-                    tela.blit(texto_quantidade, (x + 35, self.y_hud + 30))
+                        tela.blit(
+                            texto_item,
+                            (x + 5, self.y_hud + 20)
+                        )
 
+                    if slot.quantidade > 1:
+                        quantidade = self.fonte_slot.render(
+                            str(slot.quantidade),
+                            True,
+                            (255, 255, 255)
+                        )
+                        tela.blit(
+                            quantidade,
+                            (x + 37, self.y_hud + 38)
+                        )
 
+        # Barra de vida
         x_vida = self.x_hud
         y_vida = self.y_hud - 28
 
@@ -159,25 +206,74 @@ class HUD:
             texto_valor,
             (barra_fundo.right + 10, y_vida)
         )
+
+        # Kits médicos continuam fora dos slots.
+        aviso_kit = self.fonte_municao.render(
+            f"Kits médicos: {kits_medicos}  [H para usar]",
+            True,
+            (212, 236, 210)
+        )
+
+        tela.blit(aviso_kit, (x_vida, y_vida - 24))
+
+        # Painel da arma selecionada.
         if (
-                arma is not None
-                and self.slot_selecionado < len(itens)
-                and itens[self.slot_selecionado].item == "Pistola"
+            arma is not None
+            and self.slot_selecionado < len(itens)
+            and itens[self.slot_selecionado].item == arma.nome
         ):
             self.desenhar_painel_arma(tela, arma)
 
     def desenhar_painel_arma(self, tela, arma):
         largura = 224
         altura = 88
+
         x = self.largura - largura - 20
         y = self.altura - altura - 20
-        painel = pygame.Surface((largura, altura), pygame.SRCALPHA)
-        painel.fill((18,20,26,165))
-        pygame.draw.rect(painel, (220,220,220,110),painel.get_rect(), width=1, border_radius=8)
-        nome = self.fonte_nome_arma.render(arma.nome, True, (255,255,255))
-        painel.blit(nome, (12,8))
-        municao = self.fonte_municao.render(f"Munição: {arma.municao} / {arma.capacidade}", True, (235,235,235))
-        painel.blit(municao, (12,37))
-        reserva = self.fonte_municao.render(f"Reserva: {arma.reserva}", True, (195,195,195))
-        painel.blit(reserva, (12,61))
-        tela.blit(painel, (x,y))
+
+        painel = pygame.Surface(
+            (largura, altura),
+            pygame.SRCALPHA
+        )
+
+        painel.fill((18, 20, 26, 165))
+
+        pygame.draw.rect(
+            painel,
+            (220, 220, 220, 110),
+            painel.get_rect(),
+            width=1,
+            border_radius=8
+        )
+
+        nome = self.fonte_nome_arma.render(
+            arma.nome,
+            True,
+            (255, 255, 255)
+        )
+
+        painel.blit(nome, (12, 8))
+
+        status = (
+            "RECARREGANDO..."
+            if arma.recarregando
+            else f"Munição: {arma.municao} / {arma.capacidade}"
+        )
+
+        municao = self.fonte_municao.render(
+            status,
+            True,
+            (235, 235, 235)
+        )
+
+        painel.blit(municao, (12, 37))
+
+        reserva = self.fonte_municao.render(
+            f"Reserva: {arma.reserva}",
+            True,
+            (195, 195, 195)
+        )
+
+        painel.blit(reserva, (12, 61))
+
+        tela.blit(painel, (x, y))

@@ -1,5 +1,5 @@
 class Slot:
-    def __init__ (self, limite_pilha):
+    def __init__(self, limite_pilha):
         self.item = None
         self.quantidade = 0
         self.limite_pilha = limite_pilha

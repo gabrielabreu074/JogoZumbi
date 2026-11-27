@@ -1,0 +1,22 @@
+{
+  "nome": "Região das duas cidades",
+  "tile_px": 256,
+  "chunk_tiles": 16,
+  "width_tiles": 384,
+  "height_tiles": 224,
+  "cities": 2,
+  "road_grid_by_city": [
+    11,
+    16
+  ],
+  "pontes_y": [
+    66,
+    146
+  ],
+  "cidade_x": [
+    20,
+    264
+  ],
+  "num_chunks": 336,
+  "num_interiores": 31
+}

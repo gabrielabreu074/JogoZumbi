@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="14" height="12" tilewidth="256" tileheight="256" infinite="0"><tileset firstgid="1" source="../../assets/tilesets/apocalipse_256.tsx" /><layer id="1" name="Terreno" width="14" height="12"><data encoding="csv">
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+14,14,14,14,14,14,14,14,14,14,14,14,14,14
+</data></layer><layer id="2" name="Estruturas" width="14" height="12"><data encoding="csv">
+16,16,16,16,16,16,16,23,16,16,16,16,16,16,
+16,0,0,0,0,0,0,0,0,16,0,0,0,16,
+16,0,0,0,0,0,0,0,0,16,0,0,0,16,
+16,0,0,0,0,0,0,0,0,16,0,0,0,16,
+16,0,0,0,0,0,0,0,0,16,0,0,0,16,
+16,0,0,0,0,0,0,0,0,16,0,16,16,16,
+16,0,0,0,0,0,0,0,0,0,0,0,0,16,
+16,0,0,0,0,0,0,0,0,0,0,0,0,16,
+16,0,0,0,0,0,0,0,0,16,0,0,0,16,
+16,0,0,0,0,0,0,0,0,16,0,0,0,16,
+16,0,0,0,0,0,0,0,0,0,0,0,0,16,
+16,16,16,16,16,16,16,24,16,16,16,16,16,16
+</data></layer><layer id="3" name="Objetos" width="14" height="12"><data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,39,0,0,0,0,0,0,0,39,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,40,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,25,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,40,0,0,0,0,0,
+0,0,0,49,0,0,0,0,0,0,0,0,0,0,
+0,0,40,0,0,0,0,0,0,0,40,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data></layer><layer id="4" name="Colisao" width="14" height="12" visible="0"><properties /><data encoding="csv">
+1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+1,0,0,0,0,0,0,0,0,1,0,0,0,1,
+1,0,1,0,0,0,0,0,0,1,1,0,0,1,
+1,0,0,0,0,0,0,0,0,1,0,0,0,1,
+1,0,0,0,1,0,0,0,0,1,0,0,0,1,
+1,0,0,0,0,0,0,0,0,1,1,1,1,1,
+1,0,0,0,0,0,0,0,0,0,0,0,0,1,
+1,0,0,0,0,0,0,0,1,0,0,0,0,1,
+1,0,0,0,0,0,0,0,0,1,0,0,0,1,
+1,0,1,0,0,0,0,0,0,1,1,0,0,1,
+1,0,0,0,0,0,0,0,0,0,0,0,0,1,
+1,1,1,1,1,1,1,1,1,1,1,1,1,1
+</data></layer><objectgroup id="5" name="Portais"><object id="1" x="1792" y="2816" width="256" height="256" name="Sair do prédio"><properties><property name="destino" value="exterior" /><property name="descricao" value="Sair do prédio" /></properties></object></objectgroup><objectgroup id="6" name="Interacoes"><object id="1" x="2560" y="1280" width="256" height="256" name="Destrancar arsenal"><properties><property name="acao" value="arsenal" /><property name="id" value="arsenal" /><property name="descricao" value="Destrancar arsenal" /></properties></object><object id="2" x="768" y="2048" width="256" height="256" name="Pegar chave do arsenal"><properties><property name="acao" value="chave" /><property name="id" value="chave_arsenal" /><property name="descricao" value="Pegar chave do arsenal" /></properties></object></objectgroup></map>

@@ -1,5 +1,6 @@
 import os
-from collections import deque
+import heapq
+import math
 
 import pygame
 
@@ -35,105 +36,175 @@ def extrair_frame(folha, coluna, linha, colunas, linhas):
     ).copy()
 
 
-def preparar_frames(frames, tamanho):
-    caixas = [frame.get_bounding_rect(min_alpha=1) for frame in frames]
-    largura_maxima = max((caixa.width for caixa in caixas), default=0)
-    altura_maxima = max((caixa.height for caixa in caixas), default=0)
+def preparar_frames(frames, tamanho, altura_visual=70):
+    """Normaliza o tamanho APARENTE da sprite, inclusive se a sheet tiver
+    resolucoes/margens diferentes entre parado e andando.
 
-    if largura_maxima == 0 or altura_maxima == 0:
-        raise ValueError("Os frames da spritesheet estao vazios.")
-
-    escala = min(
-        tamanho[0] / largura_maxima,
-        tamanho[1] / altura_maxima,
-    )
+    A origem usa alpha muito baixo em partes quase invisiveis. Um limite de
+    120 ignora esses rastros para recortar o corpo de verdade.
+    """
     resultado = []
+    for frame in frames:
+        caixa = frame.get_bounding_rect(min_alpha=120)
+        if caixa.width == 0 or caixa.height == 0:
+            raise ValueError('Frame vazio na spritesheet do zumbi.')
 
-    for frame, caixa in zip(frames, caixas):
+        corpo = frame.subsurface(caixa).copy()
+        escala = min(
+            altura_visual / caixa.height,
+            (tamanho[0] - 6) / caixa.width,
+        )
+        largura = max(1, round(caixa.width * escala))
+        altura = max(1, round(caixa.height * escala))
+        corpo = pygame.transform.scale(corpo, (largura, altura))
+
         superficie = pygame.Surface(tamanho, pygame.SRCALPHA)
-
-        if caixa.width > 0 and caixa.height > 0:
-            recorte = frame.subsurface(caixa).copy()
-            largura = max(1, round(caixa.width * escala))
-            altura = max(1, round(caixa.height * escala))
-            recorte = pygame.transform.scale(recorte, (largura, altura))
-            posicao = recorte.get_rect(
-                midbottom=(tamanho[0] // 2, tamanho[1])
-            )
-            superficie.blit(recorte, posicao)
-
+        posicao = corpo.get_rect(midbottom=(tamanho[0] // 2, tamanho[1] - 2))
+        superficie.blit(corpo, posicao)
         resultado.append(superficie)
 
     return resultado
 
+TIPOS_ZUMBIS = {
+    "comum":{
+        "vida": 100,
+        "velocidade": 1.6,
+        "dano": 8,
+        "cor": (60, 160, 60),
+    },
+
+    "corredor": {
+        "vida": 60,
+        "velocidade": 2.8,
+        "dano": 5,
+        "cor": (220, 180, 40),
+    },
+
+    "tanque": {
+        "vida": 300,
+        "velocidade": 1.3,
+        "dano": 18,
+        "cor": (110, 60, 60),
+    },
+}
+
 
 class Zumbi:
-    TAMANHO_SPRITE = (60, 60)
+    # Ambos (parado / andando) usam ~70 px visiveis na tela.
+    TAMANHO_SPRITE = (76, 80)
+    # Colisao com terreno e outros zumbis fica NOS PES, para passar por portas.
+    TAMANHO_COLISAO = (30, 55)
+    # Area de dano acompanha o corpo inteiro (cabeca ate os pes).
+    TAMANHO_HITBOX_CORPO = (40, 70)
     INTERVALO_ANIMACAO = 150
-    _sprites_andando = None
-    _sprites_parado = None
+    TEMPO_ATORDOAMENTO_TACO_MS = 1200
+    _sprites_andando = {}
+    _sprites_parado = {}
+    tipo = "comum"
 
-    def __init__(self, tela, mapa, x, y):
+    def __init__(self, tela, mapa, x, y, tipo="comum"):
         self.tela = tela
         self.mapa = mapa
-        self.retangulo = pygame.Rect(x, y, 20, 20)
+        self.retangulo = pygame.Rect((x, y), self.TAMANHO_COLISAO)
 
-        self.vida = 100
+        # O tipo define vida, velocidade e dano sem substituir a IA existente.
+        self.tipo = tipo if tipo in TIPOS_ZUMBIS else "comum"
+        dados = TIPOS_ZUMBIS[self.tipo]
+        self.vida_base = dados["vida"]
+        self.dano_base = dados["dano"]
+        self.vida = self.vida_maxima = self.vida_base
         self.vivo = True
-        self.dano = 10
+        self.dano = self.dano_base
+        self.cor = dados["cor"]
+        self.velocidade = dados["velocidade"]
         self.ultimo_ataque = 0
-        self.velocidade_zumbi = 1
+        self.atordoado_ate = 0  # Em milissegundos (get_ticks)
+        self.velocidade_zumbi = self.velocidade
+        # Guarda fractions of a pixel for slow/fast zombie movement.
+        self._resto_mov_x = 0.0
+        self._resto_mov_y = 0.0
+        self._imagem_original_cor = None
+        self._imagem_colorida = None
         self.seguir_personagem = None
         self.outros_zumbis = []
+        self._rota = []
+        self._rota_destino = None
+        self._ultima_busca = 0
 
-        self.carregar_sprites()
-        self.sprites_andando = self._sprites_andando
-        self.sprites_parado = self._sprites_parado
+        self.carregar_sprites(self.tipo)
+        self.sprites_andando = self._sprites_andando[self.tipo]
+        self.sprites_parado = self._sprites_parado[self.tipo]
         self.direcao = "baixo"
         self.andando = False
         self.frame_atual = 0
         self.ultimo_frame = pygame.time.get_ticks()
         self.imagem = self.sprites_parado[self.direcao]
 
+
     @classmethod
-    def carregar_sprites(cls):
+    def carregar_sprites(cls, tipo):
         # Carrega as sprites apenas uma vez, mesmo com varios zumbis.
-        if cls._sprites_andando is not None:
+        if tipo in cls._sprites_andando:
             return
 
+        arquivos ={
+            "comum": (
+                "zumbi_andando.png",
+                "zumbi_parado.png"
+            ),
+            "corredor": (
+                "zumbi_corredor_andando.png",
+                "zumbi_corredor_parado.png"
+            ),
+            "tanque": (
+                "zumbi_tanque_andando.png",
+                "zumbi_tanque_parado.png"
+            ),
+        }
+
+        nome_andando, nome_parado = arquivos[tipo]
+
         folha_andando = pygame.image.load(
-            achar_imagem("zumbi_andando.png")
+            achar_imagem(nome_andando)
         ).convert_alpha()
+
         folha_parado = pygame.image.load(
-            achar_imagem("zumbi_parado.png")
+            achar_imagem(nome_parado)
         ).convert_alpha()
 
         linhas_andando = {
             "baixo": 0,
             "cima": 1,
             "esquerda": 2,
+            "direita": 3,
         }
+
         posicoes_parado = {
-            "baixo": (0, 0),
-            "cima": (1, 0),
-            "esquerda": (0, 1),
+            "baixo": (0,0),
+            "cima": (1,0),
+            "esquerda": (0,1),
+            "direita": (1,1),
         }
 
         originais_andando = []
         direcoes_andando = []
+
         for direcao, linha in linhas_andando.items():
             for coluna in range(4):
-                originais_andando.append(
-                    extrair_frame(folha_andando, coluna, linha, 4, 4)
+                frame = extrair_frame(
+                    folha_andando, coluna, linha, 4, 4
                 )
+                originais_andando.append(frame)
                 direcoes_andando.append(direcao)
 
         originais_parado = []
         direcoes_parado = []
+
         for direcao, (coluna, linha) in posicoes_parado.items():
-            originais_parado.append(
-                extrair_frame(folha_parado, coluna, linha, 2, 2)
+            frame = extrair_frame(
+                folha_parado, coluna, linha, 2, 2
             )
+            originais_parado.append(frame)
             direcoes_parado.append(direcao)
 
         frames_andando = preparar_frames(
@@ -143,23 +214,27 @@ class Zumbi:
             originais_parado, cls.TAMANHO_SPRITE
         )
 
-        andando = {"baixo": [], "cima": [], "esquerda": []}
+        andando = {
+            "baixo": [],
+            "cima": [],
+            "esquerda": [],
+            "direita": [],
+        }
+
         parado = {}
-        for direcao, frame in zip(direcoes_andando, frames_andando):
+
+        for direcao, frame in zip(
+            direcoes_andando, frames_andando
+        ):
             andando[direcao].append(frame)
-        for direcao, frame in zip(direcoes_parado, frames_parado):
+
+        for direcao, frame in zip(
+                direcoes_parado, frames_parado
+        ):
             parado[direcao] = frame
 
-        andando["direita"] = [
-            pygame.transform.flip(frame, True, False)
-            for frame in andando["esquerda"]
-        ]
-        parado["direita"] = pygame.transform.flip(
-            parado["esquerda"], True, False
-        )
-
-        cls._sprites_andando = andando
-        cls._sprites_parado = parado
+        cls._sprites_andando[tipo] = andando
+        cls._sprites_parado[tipo] = parado
 
     def atualizar_animacao(self, dx, dy):
         agora = pygame.time.get_ticks()
@@ -194,15 +269,69 @@ class Zumbi:
 
         self.imagem = frames[self.frame_atual]
 
+    @property
+    def hitbox_corpo(self):
+        """Hitbox para tiros e ataques: cobre o zumbi visualmente inteiro.
+
+        self.retangulo continua sendo a hitbox FISICA, na base dos pes.
+        Separar as duas evita bloquear a passagem em corredores e portas.
+        """
+        largura, altura = self.TAMANHO_HITBOX_CORPO
+        return pygame.Rect(
+            self.retangulo.centerx - largura // 2,
+            self.retangulo.bottom - altura,
+            largura,
+            altura,
+        )
+
     def desenhar(self):
         if not self.vivo:
             return
 
-        # A sprite e maior que a hitbox e fica alinhada pelos pes.
         posicao = self.imagem.get_rect(midbottom=self.retangulo.midbottom)
-        posicao.x -= round(self.mapa.camera.camera_x)
-        posicao.y -= round(self.mapa.camera.camera_y)
+        camera_x = round(self.mapa.camera.camera_x)
+        camera_y = round(self.mapa.camera.camera_y)
+        posicao.x -= camera_x
+        posicao.y -= camera_y
+        # Os tres tipos compartilham as sprites originais. O corredor ganha
+        # tom amarelo, e o tanque avermelhado, sem mudar hitbox ou animacao.
+        imagem = self.imagem
+        if self.tipo != "comum":
+            if self._imagem_original_cor is not imagem:
+                colorida = imagem.copy()
+                adicional = (75, 45, 0) if self.tipo == "corredor" else (85, 0, 35)
+                colorida.fill(adicional, special_flags=pygame.BLEND_RGB_ADD)
+                self._imagem_original_cor = imagem
+                self._imagem_colorida = colorida
+            imagem = self._imagem_colorida
         self.tela.blit(self.imagem, posicao)
+        # Indicador visual sutil de atordoamento (sem bloquear desenho ou hitbox).
+        if pygame.time.get_ticks() < self.atordoado_ate:
+            x = posicao.centerx
+            y = posicao.top + 4
+            for off in (-11, 0, 11):
+                pygame.draw.circle(self.tela, (245, 215, 85), (x + off, y - 6 + abs(off)//4), 3)
+
+
+        # Aperte C (tecla ja existente no jogo) para ver as duas hitboxes.
+        if getattr(self.mapa, 'mostrar_colisoes', False):
+            corpo = self.hitbox_corpo.move(-camera_x, -camera_y)
+            pes = self.retangulo.move(-camera_x, -camera_y)
+            pygame.draw.rect(self.tela, (245, 80, 75), corpo, 2)   # Dano
+            pygame.draw.rect(self.tela, (80, 220, 135), pes, 2)  # Parede
+
+    def atordoar(self, duracao_ms=None):
+        """Pausa movimento e ataque sem alterar a hitbox do zumbi."""
+        if not self.vivo:
+            return
+        if duracao_ms is None:
+            duracao_ms = self.TEMPO_ATORDOAMENTO_TACO_MS
+        self.atordoado_ate = max(
+            self.atordoado_ate,
+            pygame.time.get_ticks() + max(0, int(duracao_ms))
+        )
+        self.velocidade_zumbi = 0
+        self.atualizar_animacao(0, 0)
 
     def atualizar(self):
         if self.vida <= 0:
@@ -210,6 +339,12 @@ class Zumbi:
             self.vivo = False
 
         if not self.vivo:
+            return
+
+        # O zumbi nao anda, nao procura caminho e nao causa dano atordoado.
+        if pygame.time.get_ticks() < self.atordoado_ate:
+            self.velocidade_zumbi = 0
+            self.atualizar_animacao(0, 0)
             return
 
         if self.seguir_personagem is None or not self.seguir_personagem.vivo:
@@ -230,7 +365,7 @@ class Zumbi:
                 if personagem.vida <= 0:
                     personagem.vivo = False
         else:
-            self.velocidade_zumbi = 1
+            self.velocidade_zumbi = self.velocidade
             self.mover()
 
         # Calcula o movimento real, inclusive se outro zumbi o bloqueou.
@@ -239,86 +374,87 @@ class Zumbi:
         self.atualizar_animacao(dx, dy)
 
     def mover(self):
-        tamanho_tile = self.mapa.tamanho_tile
-        coluna = self.retangulo.centerx // tamanho_tile
-        linha = self.retangulo.centery // tamanho_tile
-        coluna_jogador = self.seguir_personagem.retangulo.x // tamanho_tile
-        linha_jogador = self.seguir_personagem.retangulo.y // tamanho_tile
+        """A* local (não varre as 384x224 células do mundo)."""
+        t=self.mapa.tamanho_tile
+        inicio=(self.retangulo.centerx//t,self.retangulo.centery//t)
+        destino=(self.seguir_personagem.retangulo.centerx//t,
+                 self.seguir_personagem.retangulo.centery//t)
+        agora=pygame.time.get_ticks()
+        if inicio!=destino and (self._rota_destino!=destino or
+                               agora-self._ultima_busca>=700):
+            self._rota=self.criar_rota(inicio,destino)
+            self._rota_destino=destino
+            self._ultima_busca=agora
 
-        inicio = (linha, coluna)
-        destino = (linha_jogador, coluna_jogador)
-
-        if inicio == destino:
-            # Quando estao na mesma celula, aproxima diretamente do jogador.
-            x_alvo = self.seguir_personagem.retangulo.centerx
-            y_alvo = self.seguir_personagem.retangulo.centery
+        if inicio==destino:
+            alvo=self.seguir_personagem.retangulo.center
+        elif self._rota:
+            while self._rota and self._rota[0]==inicio:
+                self._rota.pop(0)
+            if not self._rota:return
+            tx,ty=self._rota[0]
+            alvo=(tx*t+t//2,ty*t+t//2)
         else:
-            pais = {}
-            fila = deque([inicio])
-            visitados = {inicio}
+            return
 
-            while fila:
-                atual = fila.popleft()
-                if atual == destino:
-                    break
+        dx=alvo[0]-self.retangulo.centerx
+        dy=alvo[1]-self.retangulo.centery
+        if dx:
+            # Rect usa pixels inteiros; os restos mantem velocidades como 1.3.
+            passo = max(-self.velocidade_zumbi, min(self.velocidade_zumbi, dx))
+            self._resto_mov_x += passo
+            deslocamento = int(self._resto_mov_x)
+            if deslocamento:
+                novo = self.retangulo.copy()
+                novo.x += deslocamento
+                if self.pode_mover(novo):
+                    self.retangulo.x = novo.x
+                    self._resto_mov_x -= deslocamento
+                else:
+                    self._resto_mov_x = 0.0
+        if dy:
+            passo = max(-self.velocidade_zumbi, min(self.velocidade_zumbi, dy))
+            self._resto_mov_y += passo
+            deslocamento = int(self._resto_mov_y)
+            if deslocamento:
+                novo = self.retangulo.copy()
+                novo.y += deslocamento
+                if self.pode_mover(novo):
+                    self.retangulo.y = novo.y
+                    self._resto_mov_y -= deslocamento
+                else:
+                    self._resto_mov_y = 0.0
 
-                linha_atual, coluna_atual = atual
-                vizinhos = [
-                    (linha_atual - 1, coluna_atual),
-                    (linha_atual + 1, coluna_atual),
-                    (linha_atual, coluna_atual - 1),
-                    (linha_atual, coluna_atual + 1),
-                ]
-
-                for vizinho in vizinhos:
-                    linha_vizinho, coluna_vizinho = vizinho
-                    if not (0 <= linha_vizinho < len(self.mapa.mapa)):
-                        continue
-                    if not (0 <= coluna_vizinho < len(self.mapa.mapa[linha_vizinho])):
-                        continue
-                    if self.mapa.mapa[linha_vizinho][coluna_vizinho] != 1:
-                        continue
-                    if vizinho in visitados:
-                        continue
-
-                    visitados.add(vizinho)
-                    pais[vizinho] = atual
-                    fila.append(vizinho)
-
-            if destino not in pais:
-                return
-
-            proxima_celula = destino
-            while pais[proxima_celula] != inicio:
-                proxima_celula = pais[proxima_celula]
-            if proxima_celula == destino:
-                x_alvo = self.seguir_personagem.retangulo.centerx
-                y_alvo = self.seguir_personagem.retangulo.centery
-            else:
-                linha_alvo, coluna_alvo = proxima_celula
-                x_alvo = coluna_alvo * tamanho_tile + tamanho_tile // 2
-                y_alvo = linha_alvo * tamanho_tile + tamanho_tile // 2
-
-
-        diferenca_x = x_alvo - self.retangulo.centerx
-        diferenca_y = y_alvo - self.retangulo.centery
-        movimento_x = max(-self.velocidade_zumbi,
-                         min(self.velocidade_zumbi, diferenca_x))
-        movimento_y = max(-self.velocidade_zumbi,
-                         min(self.velocidade_zumbi, diferenca_y))
-
-        # Verifica paredes e outros zumbis nos dois eixos.
-        if movimento_x != 0:
-            novo_retangulo = self.retangulo.copy()
-            novo_retangulo.x += movimento_x
-            if self.pode_mover(novo_retangulo):
-                self.retangulo.x = novo_retangulo.x
-
-        if movimento_y != 0:
-            novo_retangulo = self.retangulo.copy()
-            novo_retangulo.y += movimento_y
-            if self.pode_mover(novo_retangulo):
-                self.retangulo.y = novo_retangulo.y
+    def criar_rota(self,inicio,destino):
+        # Não buscar caminhos de milhares de células para zumbis distantes.
+        if abs(inicio[0]-destino[0])+abs(inicio[1]-destino[1])>22:
+            return []
+        fila=[(0,inicio)]
+        custos={inicio:0}
+        anteriores={}
+        visitados=set()
+        limite=230
+        while fila and len(visitados)<limite:
+            _,atual=heapq.heappop(fila)
+            if atual in visitados:continue
+            visitados.add(atual)
+            if atual==destino:
+                rota=[]
+                while atual!=inicio:
+                    rota.append(atual)
+                    atual=anteriores[atual]
+                rota.reverse()
+                return rota
+            x,y=atual
+            for vizinho in ((x+1,y),(x-1,y),(x,y+1),(x,y-1)):
+                if not self.mapa.livre(*vizinho):continue
+                custo=custos[atual]+1
+                if custo>=custos.get(vizinho,float('inf')):continue
+                custos[vizinho]=custo
+                anteriores[vizinho]=atual
+                heuristica=abs(vizinho[0]-destino[0])+abs(vizinho[1]-destino[1])
+                heapq.heappush(fila,(custo+heuristica,vizinho))
+        return []
 
     def pode_mover(self, novo_retangulo):
         if not self.mapa.pode_andar(novo_retangulo):
