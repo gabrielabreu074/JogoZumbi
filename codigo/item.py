@@ -1,7 +1,8 @@
 """Itens no chao, agora com sprites individuais e animacao de coleta."""
-from pathlib import Path
-import pygame
 import os
+from pathlib import Path
+
+import pygame
 
 PASTA_ITENS = Path(__file__).resolve().parent.parent / 'imagens' / 'itens'
 

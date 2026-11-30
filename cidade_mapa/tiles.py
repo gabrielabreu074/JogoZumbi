@@ -1,6 +1,8 @@
 """Carrega o atlas com tiles verdadeiros de 256x256 e escala só na hora de exibir."""
 import pygame
-from .config import T, TILE, TILESET_PNG
+
+from .config import TILE, TILESET_PNG
+
 
 class TileAtlas:
     def __init__(self):
@@ -12,7 +14,7 @@ class TileAtlas:
     def get(self,tid,zoom):
         if tid is None:return None
         if zoom==1.0:return self.original[tid]
-        key=(tid,int(round(zoom*100)))
+        key=(tid,int(round(zoom*100))) # noqa: RUF046
         cached=self.scale_cache.get(key)
         if cached is None:
             size=max(1,round(TILE*zoom))

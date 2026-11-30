@@ -26,11 +26,9 @@ class Arma:
             )
 
             tamanho_chao = (largura, altura)
-            tamanho_icone = (44, round(altura * 44 / largura))
 
         else:
             tamanho_chao = (68, 34) if nome == "Fuzil" else (46, 32)
-            tamanho_icone = (40, 22) if nome == "Fuzil" else (36, 25)
         tamanho_icone = (40, 22) if nome == 'Fuzil' else (36, 25)
         self.imagem_chao = pygame.transform.smoothscale(imagem, tamanho_chao)
         self.icone = pygame.transform.scale(imagem, tamanho_icone)

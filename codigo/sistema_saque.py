@@ -4,6 +4,7 @@
 uma vez; o mapa persiste a chave de saque nos flags dos slots de save.
 """
 import random
+
 from codigo.catalogo_armas import ARMAS
 
 # Objetos que já existem nas texturas dos interiores TMX.

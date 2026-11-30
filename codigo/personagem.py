@@ -1,6 +1,8 @@
-import pygame
-from codigo.inventario import Inventario
 import os
+
+import pygame
+
+from codigo.inventario import Inventario
 
 
 class Personagem:
@@ -64,6 +66,9 @@ class Personagem:
         self.velocidade_animacao = 85
         self.indice_animacao = 0
         self.ultimo_frame = pygame.time.get_ticks()
+        self.armas_disponiveis = {}
+        self.municoes = {}
+        self.kits_medicos = 0
 
         pasta_sprites = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

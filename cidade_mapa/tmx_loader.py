@@ -2,9 +2,10 @@
 Não exige pytmx; compatível com pygame comum. Respeita GID vazio e flip horizontal/vertical.
 Para tiles girados/diagonais, não use no editor: o exemplo só suporta flip H/V.
 """
-from xml.etree import ElementTree as ET
 from pathlib import Path
-from .config import TILE, T, SOLIDOS
+from xml.etree import ElementTree as ET
+
+from .config import SOLIDOS, TILE, T
 
 GID_MASK=0x1FFFFFFF
 FLIP_H=0x80000000

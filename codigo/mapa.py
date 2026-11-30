@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pygame
 
-from cidade_mapa.config import TILE, MUNDO_LARGURA, MUNDO_ALTURA, T
 from cidade_mapa.chunks import ChunkManager, InteriorArea
+from cidade_mapa.config import MUNDO_ALTURA, MUNDO_LARGURA, TILE, T
 from cidade_mapa.tiles import TileAtlas
-from codigo.sistema_saque import OBJETOS_SAQUE, sortear_saque
 from codigo.catalogo_armas import ARMAS
+from codigo.sistema_saque import OBJETOS_SAQUE, sortear_saque
 
 
 class Mapa:
@@ -125,7 +125,7 @@ class Mapa:
     def procurar_posicao_livre(self, tx, ty):
         """Procura o centro de uma célula transitável perto da indicada."""
         t = self.tamanho_tile
-        for raio in range(0, 22):
+        for raio in range(22):
             for y in range(ty - raio, ty + raio + 1):
                 for x in range(tx - raio, tx + raio + 1):
                     if abs(x-tx) != raio and abs(y-ty) != raio:

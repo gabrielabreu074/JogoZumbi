@@ -1,5 +1,6 @@
 
 import pygame
+
 from codigo.slot import Slot
 
 

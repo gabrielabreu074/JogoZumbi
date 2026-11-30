@@ -1,10 +1,10 @@
 """Chunks em memória sob demanda, descarte LRU, colisões e objetos próximos."""
 import math
 from collections import OrderedDict
-from pathlib import Path
-import pygame
+
 from .config import *
 from .tmx_loader import TmxMap
+
 
 class ChunkManager:
     def __init__(self,max_cache=25):

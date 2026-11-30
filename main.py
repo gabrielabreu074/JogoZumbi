@@ -1,27 +1,28 @@
-import pygame
-import random
-import os
-from pathlib import Path
 import math
+import os
+import random
 import sqlite3
+from pathlib import Path
+
+import pygame
 
 # Os arquivos dos sprites são relativos à pasta do projeto.
 os.chdir(Path(__file__).resolve().parent)
 
-from codigo.mapa import Mapa
-from codigo.personagem import Personagem
 from codigo.camera import Camera
-from codigo.zumbi import Zumbi
+from codigo.catalogo_armas import ARMAS, criar_arma, tipo_municao
+from codigo.fundo_menu import FundoMenu
 from codigo.hud import HUD
 from codigo.item import Item
-from codigo.fundo_menu import FundoMenu
-from codigo.arma import Arma
-from codigo.catalogo_armas import ARMAS, criar_arma, tipo_municao
-from codigo.projetil import Projetil
-from codigo.sistema_save import SistemaSave
+from codigo.mapa import Mapa
 from codigo.menu_pausa import MenuPausa, PreferenciasAudio
-from codigo.sistema_noites import SistemaNoites
 from codigo.minimapa import Minimapa
+from codigo.personagem import Personagem
+from codigo.projetil import Projetil
+from codigo.sistema_noites import SistemaNoites
+from codigo.sistema_save import SistemaSave
+from codigo.zumbi import Zumbi
+from codigo.spawn_itens import SpawnItens
 
 
 pygame.init()
@@ -102,16 +103,6 @@ max_zumbis = sistema_noites.limite_zumbis()
 ultimo_spawn = 0
 zumbis_vivos = 0
 
-CHANCE_BARULHO = {
-    "Pistola": 0.05,
-    "Fuzil": 0.08,
-    "Submetralhadora": 0.12,
-    "Doze": 0.16,
-}
-
-INTERVALO_BARULHO = 3000
-ultimo_spawn_barulho = -INTERVALO_BARULHO
-
 camera=Camera()
 mapa=Mapa(tela,camera)
 personagem=Personagem(tela,mapa)
@@ -144,6 +135,7 @@ def chave_interior_atual():
     return (mapa.nome_interior, x // t, y // t)
 
 
+# noinspection PyProtectedMember
 def atualizar_entrada_zumbis():
     """Transfere aos poucos os perseguidores para perto da entrada do interior.
 
@@ -223,32 +215,6 @@ def criar_zumbi():
             return novo
     return None
 
-def tentar_spawn_por_barulho(arma, agora):
-    global ultimo_spawn_barulho
-
-    if mapa.dentro or game_over or sistema_noites.vitoria:
-        return
-
-    if agora - ultimo_spawn_barulho < INTERVALO_BARULHO:
-        return
-
-    chance = CHANCE_BARULHO.get(arma.nome, 0.05)
-
-    if random.random() >=chance:
-        return
-
-    vivos = sum(1 for z in zumbis if z.vivo)
-
-    if vivos >= sistema_noites.limite_zumbis():
-        return
-
-    novo = criar_zumbi()
-
-    if novo is not None:
-        zumbis.append(novo)
-        ultimo_spawn_barulho = agora
-        mapa.avisar("O Barulho do tiro atraiu um zumbi!")
-
 def criar_fuzil_chao():
     """Deixa um fuzil próximo ao início para o jogador testar com E."""
     px, py = personagem.retangulo.center
@@ -274,18 +240,13 @@ def criar_doze_chao():
     return criar_arma("Doze", x, y)
 
 def criar_itens():
-    """Coloca objetos do jogo no mesmo cenário, em ruas transitáveis."""
-    pos=personagem.retangulo.center
-    p1=mapa.encontrar_objeto_livre(pos,distancia_min=80)
-    p2=mapa.encontrar_objeto_livre((pos[0]+150,pos[1]),distancia_min=80)
-    p3=mapa.encontrar_objeto_livre((pos[0]-150,pos[1]),distancia_min=80)
-    p4=mapa.encontrar_objeto_livre((pos[0]+450,pos[1]),distancia_min=80)
-    arma=criar_arma('Pistola', *p1)
-    itens=[Item(tela,mapa,'taco',*p2),
-           Item(tela,mapa,'medicamento',*p3),
-           Item(tela,mapa,'marreta',*p4)]
-    return arma,itens
+    """Cria a arma inicial no cenário."""
+    pos = personagem.retangulo.center
+    p1 = mapa.encontrar_objeto_livre(pos, distancia_min=80)
 
+    arma = criar_arma("Pistola", *p1)
+
+    return arma, []
 
 def preparar_saque_personagem(player):
     """Recursos das caixas, separados da lista de atalhos do inventário."""
@@ -340,12 +301,13 @@ def atualizar_arma_equipada(player):
     )
 
     player.item_equipado = selecionado
-    player.arma = player.armas_disponiveis.get(selecionado)
+    arma_equipada = player.armas_disponiveis.get(selecionado)
+    player.arma = arma_equipada
 
-    if player.arma is not None:
-        categoria = tipo_municao(player.arma.nome)
-        player.arma.reserva = player.municoes.get(
-            categoria, player.arma.reserva
+    if arma_equipada is not None:
+        categoria = tipo_municao(arma_equipada.nome)
+        arma_equipada.reserva = player.municoes.get(
+            categoria, arma_equipada.reserva
         )
 
 
@@ -380,13 +342,16 @@ def aplicar_saque(recompensa):
 
 
 preparar_saque_personagem(personagem)
-arma_chao,itens_mapa=criar_itens()
+
+arma_chao, itens_mapa = criar_itens()
+
+spawn_sistema = SpawnItens(tela, mapa, criar_iniciais=False)
+itens_mapa = spawn_sistema.itens
+
 fuzil_chao=criar_fuzil_chao()
 submetralhadora_chao = criar_submetralhadora_chao()
 doze_chao=criar_doze_chao()
 # Fontes
-fonte = pygame.font.SysFont("comicsans", 30)
-
 caminho_fonte = (
     Path(__file__).resolve().parent
     / "fontes"
@@ -425,27 +390,48 @@ rodando = True
 
 hud = HUD(LARGURA, ALTURA)
 
-tela_atual = "menu"
+tela_atual: str = "menu"
 inventario_aberto = False
 game_over = False
 
 # Ao abrir a tela de save, o jogo pausa automaticamente.
-origem_tela_save = "menu"
+origem_tela_save: str = "menu"
 slot_selecionado_save = 1
-aviso_save = ""
+aviso_save: str = ""
 lista_slots = sistema_save.listar()
 
 botao_anterior = None
 mouse_pressionado_antes = False
 
 
+def dados_arma_equipada(arma_equipada):
+    """Dados de save da arma na mao do jogador (None se nao houver)."""
+    if arma_equipada is None:
+        return None
+    return {
+        "nome": arma_equipada.nome,
+        "capacidade": arma_equipada.capacidade,
+        "municao": arma_equipada.municao,
+        "reserva": arma_equipada.reserva,
+    }
+
+
+def dados_arma_no_mundo(arma_no_mundo):
+    """Dados de save de uma arma no chao (None se ela ja foi pega)."""
+    if arma_no_mundo is None:
+        return None
+    return {
+        "nome": arma_no_mundo.nome,
+        "x": arma_no_mundo.retangulo.centerx,
+        "y": arma_no_mundo.retangulo.centery,
+        "capacidade": arma_no_mundo.capacidade,
+        "municao": arma_no_mundo.municao,
+        "reserva": arma_no_mundo.reserva,
+    }
+
+
 def capturar_partida():
     """Converte o jogo em valores que podem ser gravados no banco."""
-    arma = personagem.arma
-    chao = arma_chao
-    fuzil = fuzil_chao
-    submetralhadora = submetralhadora_chao
-    doze = doze_chao
     return {
         "versao": 1,
         "jogador": {
@@ -475,10 +461,7 @@ def capturar_partida():
                            personagem.municoes.get(tipo_municao(nome), equipada.reserva)}
                 for nome, equipada in getattr(personagem, 'armas_disponiveis', {}).items()
             },
-            "arma": {
-                "nome": arma.nome, "capacidade": arma.capacidade,
-                "municao": arma.municao, "reserva": arma.reserva
-            } if arma is not None else None,
+            "arma": dados_arma_equipada(personagem.arma),
         },
         "mapa": mapa.dados_para_save(),
         "noites": sistema_noites.dados_para_save(),
@@ -487,32 +470,10 @@ def capturar_partida():
              "coletado": item.coletado}
             for item in itens_mapa
         ],
-        "arma_chao": {
-            "nome": chao.nome, "x": chao.retangulo.centerx,
-            "y": chao.retangulo.centery, "capacidade": chao.capacidade,
-            "municao": chao.municao, "reserva": chao.reserva
-        } if chao is not None else None,
-        "fuzil_chao": {
-            "nome": fuzil.nome, "x": fuzil.retangulo.centerx,
-            "y": fuzil.retangulo.centery, "capacidade": fuzil.capacidade,
-            "municao": fuzil.municao, "reserva": fuzil.reserva
-        } if fuzil is not None else None,
-        "submetralhadora_chao": {
-            "nome": submetralhadora.nome,
-            "x": submetralhadora.retangulo.centerx,
-            "y": submetralhadora.retangulo.centery,
-            "capacidade": submetralhadora.capacidade,
-            "municao": submetralhadora.municao,
-            "reserva": submetralhadora.reserva,
-        } if submetralhadora is not None else None,
-        "doze_chao": {
-            "nome": doze.nome,
-            "x": doze.retangulo.centerx,
-            "y": doze.retangulo.centery,
-            "capacidade": doze.capacidade,
-            "municao": doze.municao,
-            "reserva": doze.reserva
-        }if doze is not None else None,
+        "arma_chao": dados_arma_no_mundo(arma_chao),
+        "fuzil_chao": dados_arma_no_mundo(fuzil_chao),
+        "submetralhadora_chao": dados_arma_no_mundo(submetralhadora_chao),
+        "doze_chao": dados_arma_no_mundo(doze_chao),
     }
 
 
@@ -529,6 +490,7 @@ def restaurar_partida(dados):
     global itens_mapa, zumbis, zumbis_exterior, interior_atual_id
     global game_over, inventario_aberto, ultimo_spawn, sistema_noites
     global max_zumbis, inter_spawn
+    global spawn_sistema
 
     if dados.get("versao") != 1:
         raise ValueError("Versão do save incompatível")
@@ -598,6 +560,13 @@ def restaurar_partida(dados):
         item = Item(tela, mapa, info["nome"], int(info["x"]), int(info["y"]))
         item.coletado = bool(info.get("coletado", False))
         itens_mapa.append(item)
+    spawn_sistema = SpawnItens(
+        tela,
+        mapa,
+        criar_iniciais=False
+    )
+
+    spawn_sistema.itens = itens_mapa
 
     info_chao = dados.get("arma_chao")
     arma_chao = (construir_arma(info_chao, info_chao["x"], info_chao["y"])
@@ -642,10 +611,11 @@ def restaurar_partida(dados):
 
 def iniciar_nova_partida():
     """Jogar sempre inicia do zero, sem tocar nos tres slots salvos."""
-    global personagem, arma_chao, fuzil_chao, submetralhadora_chao
+    global personagem, arma_chao, fuzil_chao, submetralhadora_chao, doze_chao
     global itens_mapa, zumbis, zumbis_exterior, interior_atual_id
     global game_over, inventario_aberto, ultimo_spawn, tela_atual, fundo_pausa
     global sistema_noites, max_zumbis, inter_spawn
+    global spawn_sistema
 
     sistema_noites = SistemaNoites()
     max_zumbis = sistema_noites.limite_zumbis()
@@ -661,9 +631,13 @@ def iniciar_nova_partida():
 
     # Inventario, arma do chao, vida, HUD, projeteis e inimigos novos.
     hud.slot_selecionado = 0
-    arma_chao, itens_mapa = criar_itens()
+    arma_chao, _ = criar_itens()
+
+    spawn_sistema = SpawnItens(tela, mapa)
+    itens_mapa = spawn_sistema.itens
     fuzil_chao = criar_fuzil_chao()
     submetralhadora_chao = criar_submetralhadora_chao()
+    doze_chao = criar_doze_chao()
     projeteis.clear()
     zumbis = []
     zumbis_exterior = []
@@ -683,6 +657,20 @@ def iniciar_nova_partida():
     tela_atual = "jogar"
 
 
+def desenhar_arma_no_chao(arma_no_mundo):
+    """Desenha uma arma no chao e o aviso 'E - Pegar' quando o jogador esta perto."""
+    if arma_no_mundo is None:
+        return
+    arma_no_mundo.desenhar_chao(tela, camera)
+    if personagem.vivo and not game_over and arma_no_mundo.esta_perto(personagem):
+        aviso = fonte_pegar.render(
+            f'E - Pegar {arma_no_mundo.nome}', True, (255, 255, 255)
+        )
+        x = arma_no_mundo.retangulo.centerx - camera.camera_x
+        y = arma_no_mundo.retangulo.top - camera.camera_y - 18
+        tela.blit(aviso, aviso.get_rect(center=(x, y)))
+
+
 def abrir_pausa():
     """Congela um quadro do mundo e abre as opcoes sem atualizar o jogo."""
     global tela_atual, fundo_pausa, inicio_pausa
@@ -698,6 +686,7 @@ def abrir_mapa():
     tela_atual = "mapa"
 
 
+# noinspection PyProtectedMember
 def retomar_jogo():
     """Retoma o mundo sem contabilizar tempo de pausa no spawn de zumbis."""
     global tela_atual, ultimo_spawn
@@ -826,11 +815,12 @@ while rodando:
             if personagem.vivo and not game_over:
 
                 if evento.key == pygame.K_r:
-                    if personagem.arma is not None and personagem.item_equipado == personagem.arma.nome:
-                        categoria = tipo_municao(personagem.arma.nome)
-                        personagem.arma.reserva = personagem.municoes.get(categoria, 0)
-                        if personagem.arma.iniciar_recarga(pygame.time.get_ticks()):
-                            mapa.avisar('Recarregando ' + personagem.arma.nome + '...')
+                    arma_recarga = personagem.arma
+                    if arma_recarga is not None and personagem.item_equipado == arma_recarga.nome:
+                        categoria = tipo_municao(arma_recarga.nome)
+                        arma_recarga.reserva = personagem.municoes.get(categoria, 0)
+                        if arma_recarga.iniciar_recarga(pygame.time.get_ticks()):
+                            mapa.avisar('Recarregando ' + arma_recarga.nome + '...')
 
                 elif evento.key == pygame.K_h:
                     if personagem.kits_medicos > 0 and personagem.vida < personagem.vida_maxima:
@@ -1345,7 +1335,6 @@ while rodando:
     # Tela do jogo
     elif tela_atual == "jogar":
 
-        # Atualiza o relogio somente durante a partida, nunca no menu/ESC.
         if personagem.vivo and not game_over and not sistema_noites.vitoria:
             evento_noite = sistema_noites.atualizar(dt)
             max_zumbis = sistema_noites.limite_zumbis()
@@ -1360,16 +1349,11 @@ while rodando:
                 mapa.avisar(f'Noite {sistema_noites.noite}: mais zumbis, vida e dano!')
             elif evento_noite == 'dia':
                 mapa.avisar('Amanheceu! Procure municao e kits medicos.')
+            # Atualiza o spawn de itens somente no exterior.
+            if not mapa.dentro:
+                spawn_sistema.atualizar()
 
         hud.atualizar(eventos)
-
-        slots = personagem.inventario.slots
-
-        item_selecionado = (
-            slots[hud.slot_selecionado].item
-            if 0 <= hud.slot_selecionado < 9
-            else None
-        )
 
         atualizar_arma_equipada(personagem)
 
@@ -1384,9 +1368,6 @@ while rodando:
                 if arma_guardada.atualizar_recarga(agora):
                     personagem.municoes[categoria] = arma_guardada.reserva
                     mapa.avisar(arma_guardada.nome + ' recarregado!')
-
-            # O tiro segue a direção do Zoio (W/A/S/D), não o cursor.
-            # Mantém os disparos automáticos e os intervalos de cada arma.
 
             # O fuzil atira continuamente ao segurar o mouse; pistola, um
             # disparo por clique. Cada arma usa a propria cadencia.
@@ -1483,41 +1464,9 @@ while rodando:
 
                     if arma_ativa.nome == "Fuzil":
                         som_fuzil.play()
-                        tentar_spawn_por_barulho(
-                            arma_ativa,
-                            agora
-                        )
-
-                    if arma_ativa.nome in CHANCE_BARULHO:
-                        tentar_spawn_por_barulho(
-                            arma_ativa, agora
-                        )
 
             mouse_pressionado_antes = pressionado
 
-            '''pressionado = bool(pygame.mouse.get_pressed()[0])
-            arma_ativa = personagem.arma if not inventario_aberto else None
-            direcoes_tiro = {
-                "cima": (0, -1),
-                "baixo": (0, 1),
-                "esquerda": (-1, 0),
-                "direita": (1, 0),
-            }
-            if (pressionado and arma_ativa is not None and
-                    (arma_ativa.automatico or not mouse_pressionado_antes)):
-                dx, dy = direcoes_tiro[personagem.direcao]
-                if arma_ativa.disparar(agora):
-                    px = personagem.retangulo.centerx + dx * 15
-                    py = personagem.retangulo.centery + dy * 15
-                    projeteis.append(Projetil(
-                        tela, px - 3, py - 3, 6, 6,
-                        arma_ativa.velocidade_projetil, dx, dy,
-                        dano=arma_ativa.dano, alcance=arma_ativa.alcance
-                    ))
-                    if arma_ativa.nome == 'Fuzil':
-                        som_fuzil.play()
-                        tentar_spawn_por_barulho(arma_ativa, agora)
-            mouse_pressionado_antes = pressionado'''
 
         if personagem.vida <= 0:
 
@@ -1533,16 +1482,7 @@ while rodando:
         # Pistola, fuzil e submetralhadora no chão: só desenha e mostra o aviso.
         if not mapa.dentro:
             for arma_no_chao in (arma_chao, fuzil_chao, submetralhadora_chao, doze_chao):
-                if arma_no_chao is None:
-                    continue
-                arma_no_chao.desenhar_chao(tela, camera)
-                if personagem.vivo and not game_over and arma_no_chao.esta_perto(personagem):
-                    aviso = fonte_pegar.render(
-                        f'E - Pegar {arma_no_chao.nome}', True, (255, 255, 255)
-                    )
-                    x = arma_no_chao.retangulo.centerx - camera.camera_x
-                    y = arma_no_chao.retangulo.top - camera.camera_y - 18
-                    tela.blit(aviso, aviso.get_rect(center=(x, y)))
+                desenhar_arma_no_chao(arma_no_chao)
 
         # Itens no chão
         for item in itens_mapa if not mapa.dentro else []:
@@ -1646,18 +1586,6 @@ while rodando:
 
             if zumbi.vivo:
                 zumbi.desenhar()
-                # Mostra a colisao real do zumbi
-                rect_debug = zumbi.retangulo.move(
-                    -camera.camera_x,
-                    -camera.camera_y
-                )
-
-                '''pygame.draw.rect(
-                    tela,
-                    (255, 0, 0),
-                    rect_debug,
-                    2
-                )'''
 
         # Atualização dos projéteis
         projeteis_remover = []
@@ -1712,7 +1640,8 @@ while rodando:
             if mapa.mensagem and pygame.time.get_ticks()<mapa.mensagem_ate:
                 texto=fonte_pegar.render(mapa.mensagem,True,(225,245,215))
                 tela.blit(texto,(18,46))
-            rotulo=('Interior: '+mapa.nome_interior) if mapa.dentro else 'Cidade - mapa por chunks'
+            rotulo = mapa.nome_interior.replace('.tmx', '').rsplit('_', 1)[
+                0] if mapa.dentro else 'Cidade - mapa por chunks'
             legenda=fonte_pegar.render(rotulo,True,(230,230,230))
             tela.blit(legenda,(18,75))
 
@@ -1811,7 +1740,6 @@ while rodando:
                 )
             )
 
-    # Encerramento do jogo após o som do clique
     if saindo and not canal_clique.get_busy():
         rodando = False
 

@@ -1,6 +1,7 @@
 
-import pygame
 from pathlib import Path
+
+import pygame
 
 
 class HUD:
@@ -28,20 +29,35 @@ class HUD:
         self.fonte_municao = pygame.font.SysFont("Arial", 18)
         self.fonte_slot = pygame.font.Font(None, 18)
 
-        caminho_taco = (
-            Path(__file__).resolve().parent.parent
-            / "imagens" / "itens" / "taco_hud.png"
+        pasta_itens = (
+                Path(__file__).resolve().parent.parent
+                / "imagens" / "itens"
         )
 
-        self.icone_taco = pygame.image.load(
-            str(caminho_taco)
-        ).convert_alpha()
+        self.icones_itens = {
+            "taco": pygame.image.load(
+                str(pasta_itens / "taco_hud.png")
+            ).convert_alpha(),
+
+            "medicamento": pygame.transform.smoothscale(
+                pygame.image.load(
+                    str(pasta_itens / "kit_medico.png")
+                ).convert_alpha(),
+                (38, 38)
+            ),
+
+            "marreta": pygame.transform.smoothscale(
+                pygame.image.load(
+                    str(pasta_itens / "marreta.png")
+                ).convert_alpha(),
+                (38, 38)
+            )
+        }
 
     def atualizar(self, eventos):
         for evento in eventos:
-            if evento.type == pygame.KEYDOWN:
-                if pygame.K_1 <= evento.key <= pygame.K_9:
-                    self.slot_selecionado = evento.key - pygame.K_1
+            if evento.type == pygame.KEYDOWN and pygame.K_1 <= evento.key <= pygame.K_9:
+               self.slot_selecionado = evento.key - pygame.K_1
 
     def desenhar(
         self,
@@ -106,16 +122,14 @@ class HUD:
 
                     if dono is not None:
                         icone = dono.icone
+                    else:
+                        icone = self.icones_itens.get(slot.item)
+
+                    if icone is not None:
                         icone_rect = icone.get_rect(
                             center=(x + 26, self.y_hud + 27)
                         )
                         tela.blit(icone, icone_rect)
-
-                    elif slot.item == "taco":
-                        icone_rect = self.icone_taco.get_rect(
-                            center=(x + 26, self.y_hud + 27)
-                        )
-                        tela.blit(self.icone_taco, icone_rect)
 
                     else:
                         nome_curto = (
@@ -140,6 +154,7 @@ class HUD:
                             True,
                             (255, 255, 255)
                         )
+
                         tela.blit(
                             quantidade,
                             (x + 37, self.y_hud + 38)

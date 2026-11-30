@@ -4,6 +4,7 @@ O arquivo mapa_geral.png e derivado dos 336 chunks TMX do proprio jogo.
 As posicoes sao medidas em pixels de jogo (72 px por tile), nao pixels TMX.
 """
 from pathlib import Path
+
 import pygame
 
 

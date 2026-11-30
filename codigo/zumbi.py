@@ -1,9 +1,8 @@
-import os
 import heapq
-import math
+import os
+from typing import ClassVar
 
 import pygame
-
 
 PASTA_JOGO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PASTA_SPRITES = os.path.join(PASTA_JOGO, "imagens", "personagem")
@@ -98,8 +97,8 @@ class Zumbi:
     TAMANHO_HITBOX_CORPO = (40, 70)
     INTERVALO_ANIMACAO = 150
     TEMPO_ATORDOAMENTO_TACO_MS = 1200
-    _sprites_andando = {}
-    _sprites_parado = {}
+    _sprites_andando: ClassVar[dict] = {}
+    _sprites_parado: ClassVar[dict] = {}
     tipo = "comum"
 
     def __init__(self, tela, mapa, x, y, tipo="comum"):
