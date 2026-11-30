@@ -128,11 +128,11 @@ def chave_interior_atual():
         return None
     local = str(mapa.local_id or "").strip()
     if local:
-        return (local, mapa.nome_interior)
+        return local, mapa.nome_interior
     # TMX antigos podem não ter 'local': use a localização da porta exterior.
     x, y = mapa.posicao_exterior or mapa.posicao_inicial
     t = mapa.tamanho_tile
-    return (mapa.nome_interior, x // t, y // t)
+    return mapa.nome_interior, x // t, y // t
 
 
 # noinspection PyProtectedMember
