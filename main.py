@@ -24,7 +24,6 @@ from codigo.sistema_save import SistemaSave
 from codigo.zumbi import Zumbi
 from codigo.spawn_itens import SpawnItens
 
-
 pygame.init()
 
 if not pygame.mixer.get_init():
@@ -81,7 +80,6 @@ clock = pygame.time.Clock()
 sistema_save = SistemaSave(Path(__file__).resolve().parent)
 preferencias_audio = PreferenciasAudio(Path(__file__).resolve().parent)
 
-
 def aplicar_volume():
     """Controla sons existentes sem perder a proporcao chuva/vento/efeitos."""
     volume = preferencias_audio.volume
@@ -92,9 +90,7 @@ def aplicar_volume():
     som_fuzil.set_volume(0.30 * volume)
     pygame.mixer.music.set_volume(volume)
 
-
 aplicar_volume()
-
 
 # Mundo grande: tiles de 256px nos arquivos TMX aparecem com 72px no jogo.
 sistema_noites = SistemaNoites()
@@ -1641,7 +1637,7 @@ while rodando:
                 texto=fonte_pegar.render(mapa.mensagem,True,(225,245,215))
                 tela.blit(texto,(18,46))
             rotulo = mapa.nome_interior.replace('.tmx', '').rsplit('_', 1)[
-                0] if mapa.dentro else 'Cidade - mapa por chunks'
+                0] if mapa.dentro else 'Cidade'
             legenda=fonte_pegar.render(rotulo,True,(230,230,230))
             tela.blit(legenda,(18,75))
 
