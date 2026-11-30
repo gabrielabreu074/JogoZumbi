@@ -1314,11 +1314,11 @@ while rodando:
             titulo_confirma = fonte_save.render("EXCLUIR PARTIDA?", True, (255, 233, 233))
             tela.blit(titulo_confirma, titulo_confirma.get_rect(center=(LARGURA//2, 285)))
             legenda_confirma = fonte_save_pequena.render(
-                f"O progresso do SLOT {slot_selecionado_save} sera apagado permanentemente.",
+                f"O progresso do SLOT {slot_selecionado_save} será apagado permanentemente.",
                 True, (228, 231, 237))
             tela.blit(legenda_confirma, legenda_confirma.get_rect(center=(LARGURA//2, 346)))
             legenda_irreversivel = fonte_save_pequena.render(
-                "Esta acao nao pode ser desfeita!", True, (235, 153, 153))
+                "Esta ação nao pode ser desfeita!", True, (235, 153, 153))
             tela.blit(legenda_irreversivel, legenda_irreversivel.get_rect(center=(LARGURA//2, 378)))
             for area, rotulo, cor in (
                 (botao_confirmar_exclusao, "EXCLUIR", (155, 46, 48)),
@@ -1344,7 +1344,7 @@ while rodando:
                 ultimo_spawn = pygame.time.get_ticks() - inter_spawn
                 mapa.avisar(f'Noite {sistema_noites.noite}: mais zumbis, vida e dano!')
             elif evento_noite == 'dia':
-                mapa.avisar('Amanheceu! Procure municao e kits medicos.')
+                mapa.avisar('Amanheceu! Procure munição e kits médicos.')
             # Atualiza o spawn de itens somente no exterior.
             if not mapa.dentro:
                 spawn_sistema.atualizar()
