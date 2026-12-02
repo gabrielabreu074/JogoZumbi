@@ -89,11 +89,11 @@ TIPOS_ZUMBIS = {
 
 
 class Zumbi:
-    # Ambos (parado / andando) usam ~70 px visiveis na tela.
+    # Ambos (parado / andando) usam ~70 px visíveis na tela.
     TAMANHO_SPRITE = (76, 80)
     # Colisao com terreno e outros zumbis fica NOS PES, para passar por portas.
     TAMANHO_COLISAO = (30, 55)
-    # Area de dano acompanha o corpo inteiro (cabeca ate os pes).
+    # Area de dano acompanha o corpo inteiro (cabeça até os pes).
     TAMANHO_HITBOX_CORPO = (40, 70)
     INTERVALO_ANIMACAO = 150
     TEMPO_ATORDOAMENTO_TACO_MS = 1200
@@ -119,7 +119,6 @@ class Zumbi:
         self.ultimo_ataque = 0
         self.atordoado_ate = 0  # Em milissegundos (get_ticks)
         self.velocidade_zumbi = self.velocidade
-        # Guarda fractions of a pixel for slow/fast zombie movement.
         self._resto_mov_x = 0.0
         self._resto_mov_y = 0.0
         self._imagem_original_cor = None
@@ -142,7 +141,6 @@ class Zumbi:
 
     @classmethod
     def carregar_sprites(cls, tipo):
-        # Carrega as sprites apenas uma vez, mesmo com varios zumbis.
         if tipo in cls._sprites_andando:
             return
 

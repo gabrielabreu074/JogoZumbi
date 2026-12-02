@@ -71,9 +71,10 @@ def escolher_tipo_zumbi(noite):
 # Configurações da janela
 LARGURA = 1280
 ALTURA = 720
-
+icone = pygame.image.load("imagens/personagem/icone.png")
+pygame.display.set_icon(icone)
 tela = pygame.display.set_mode((LARGURA, ALTURA))
-pygame.display.set_caption("Jogo Zumbi")
+pygame.display.set_caption("Zoio e os Zumbis ")
 
 fundo_menu = FundoMenu(LARGURA, ALTURA)
 clock = pygame.time.Clock()
@@ -1575,7 +1576,7 @@ while rodando:
         # Atualização e desenho dos zumbis
         for zumbi in zumbis:
 
-            zumbi.outros_zumbis = []
+            zumbi.outros_zumbis = zumbis
 
             if personagem.vivo and not game_over and not sistema_noites.vitoria and zumbi.vivo:
                 zumbi.atualizar()
